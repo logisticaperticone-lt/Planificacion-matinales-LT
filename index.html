@@ -237,7 +237,6 @@
               <option value="UNG">📦 TOTAL UNG (Detalle con Medias)</option>
               <option value="SEL1">⭐ KPI 1</option>
               <option value="SEL2">🎯 KPI 2</option>
-              <option value="VOLUMENES">📈 CIERRE DE VOLÚMENES (Objetivo · M-1 · Año anterior)</option>
             </select>
           </div>
         </div>
@@ -710,6 +709,7 @@
             <button class="btn btn-outline-success btn-sm" type="button" onclick="autoApiProcesarAhora()"><i class="bi bi-arrow-repeat me-1"></i>Cargar ahora lo último que subió la PC</button>
             <button class="btn btn-outline-primary btn-sm" type="button" onclick="adAplicar('AD', true)" title="Arma el AD con la última base que subió la PC. Pone en 0 la planificación si es de un día nuevo."><i class="bi bi-table me-1"></i>Aplicar AD ahora</button>
             <button class="btn btn-outline-primary btn-sm" type="button" onclick="adAplicar('ADV', true)"><i class="bi bi-table me-1"></i>Aplicar AD(V) ahora</button>
+            <button class="btn btn-outline-danger btn-sm" type="button" onclick="adAplicar('AD', true, { conservarPlan: true })" title="Vuelve a cargar los números del AD (objetivo, real, medias…) SIN tocar la planificación que ya hicieron los supervisores. Usalo si los números del AD quedaron mal."><i class="bi bi-arrow-repeat me-1"></i>Re-aplicar AD (conserva los planes)</button>
           </div>
           <div class="small mt-2" id="autoApiEstado" style="min-height:1.4em;"></div>
         </div>
@@ -841,22 +841,6 @@
           <button class="btn btn-sm btn-outline-dark" onclick="agregarFeriadoEntrega()"><i class="bi bi-plus-lg me-1"></i>Agregar feriado</button>
         </div>
         <div id="listaFeriadosEntrega" class="d-flex flex-wrap gap-2"></div>
-      </div>
-
-      <!-- Filtro de mesa para los dos consolidados -->
-      <div class="card card-custom p-2 bg-white mb-2 shadow-sm">
-        <div class="input-group input-group-sm" style="width:auto;">
-          <span class="input-group-text bg-light fw-bold"><i class="bi bi-funnel me-1"></i> Supervisor:</span>
-          <select id="filtroMesaConsolidado" class="form-select fw-bold" style="max-width:360px" onchange="renderConsolidadoSupervisor(); renderConsolidadoSupervisorADV();">
-            <option value="TODAS" selected>Todas las mesas (con total compañía)</option>
-            <option value="CORSINO PEDRO">Mesa de Corsino Pedro</option>
-            <option value="MORENO FERNANDO">Mesa de Fernando Moreno</option>
-            <option value="ANTUAL PAULA">Mesa de Paula Antual</option>
-            <option value="SECO">Mesa de Seco Roberto (Autoservicio + Mayorista)</option>
-            <option value="MESA AS">&nbsp;&nbsp;· Mesa Autoservicio</option>
-            <option value="MESA MAYORISTA">&nbsp;&nbsp;· Mesa Mayorista</option>
-          </select>
-        </div>
       </div>
 
       <!-- Tabla consolidada por supervisor — AD (matinal) -->
@@ -1341,7 +1325,27 @@ function registrarEvento(txt) {
   } catch (e) { /* bitácora opcional */ }
 }
 
+// Números que SOLO escribe el AD (conAD) y el AD(V) (conADV). Los demás archivos de venta (Acumulado, VESPER,
+// Oportunidad…) guardan el vendedor entero desde la memoria del navegador: si esa copia era vieja (ej. del mes
+// anterior, desde localStorage), pisaba el AD ya cargado con números viejos (pasó con el cambio de mes).
+const CAMPOS_SOLO_AD = ['obj', 'real', 'avance', 'tend', 'm1real', 'vsm1', 'mreal', 'mnec', 'd14', 'd7', 'prevendido'];
+function vendedorParaGuardar(v, o) {
+  o = o || {};
+  const c = Object.assign({}, v);
+  if (!o.conPlan) delete c.estado;
+  c.kpis = {};
+  Object.keys(v.kpis || {}).forEach(k => {
+    const kk = Object.assign({}, v.kpis[k]);
+    if (!o.conPlan) { delete kk.plan; delete kk.compromisoProx; }
+    if (!o.conAD) CAMPOS_SOLO_AD.forEach(f => { delete kk[f]; });
+    if (!o.conADV) Object.keys(kk).forEach(f => { if (/_adv$/.test(f)) delete kk[f]; });
+    c.kpis[k] = kk;
+  });
+  return c;
+}
+
 // opciones.conPlan = true SOLO para el AD de un día nuevo (que arranca los planes en 0 a propósito).
+// opciones.conAD / conADV = true solo en las cargas del AD y del AD(V), que son las dueñas de esos números.
 async function guardarVendedoresCompleto(vends, opciones) {
   const conPlan = !!(opciones && opciones.conPlan);
   guardarLocal();
@@ -1350,7 +1354,7 @@ async function guardarVendedoresCompleto(vends, opciones) {
   marcarSync('Guardando en Firebase...', 'wait');
   try {
     const batch = dbFire.batch();
-    vends.forEach(v => batch.set(refVendedor(v.pv), conPlan ? v : vendedorSinCamposManuales(v), { merge: true }));
+    vends.forEach(v => batch.set(refVendedor(v.pv), vendedorParaGuardar(v, opciones), { merge: true }));
     await batch.commit();
     marcarSync('En vivo (Firebase)', 'ok');
   } catch (err) {
@@ -1689,9 +1693,6 @@ function renderCierreD1() {
     return;
   }
 
-  // MODO 3: CIERRE DE VOLÚMENES (como el "Cierre vendedores" del tablero) — respeta el filtro de mesa
-  if (negocio === 'VOLUMENES') { wrapper.innerHTML = htmlCierreVolumenes(modo); return; }
-
   // MODO 2: DETALLE ESPECÍFICO DE UN NEGOCIO (CON MEDIAS Y DESVÍOS)
   let kpiKey = negocio;
   if (negocio === 'SEL1') kpiKey = 'COB MICHELOB';
@@ -1811,128 +1812,6 @@ function renderCierreD1() {
 }
 
 // ====================================================================
-// 1b. CIERRE DE VOLÚMENES (Objetivo · Real · Avance · Tendencia · M-1 · Y-1 · Medias)
-// Sale del AD cargado (vend.kpis[segmento]). El Y-1 es el MISMO MES DEL AÑO PASADO COMPLETO de los
-// clientes que HOY tiene cada vendedor en su cartera (incluye clientes anulados, en su último vendedor):
-// lo calcula y sube la PC (config/ad_y1), así un cambio de zona no ensucia la comparación.
-// ====================================================================
-const CV_MESAS = [
-  { t: 'MESA DE CORSINO PEDRO', subs: [{ t: '', sv: ['CORSINO PEDRO'] }] },
-  { t: 'MESA DE FERNANDO MORENO', subs: [{ t: '', sv: ['MORENO FERNANDO'] }] },
-  { t: 'MESA DE PAULA ANTUAL', subs: [{ t: '', sv: ['ANTUAL PAULA'] }] },
-  { t: 'MESA DE SECO ROBERTO', subs: [{ t: 'Mesa Autoservicio', sv: ['MESA AS'] }, { t: 'Mesa Mayorista', sv: ['MESA MAYORISTA'] }] },
-];
-function cvAvanceAl() { try { return (_adMeta.AD && _adMeta.AD.avanceAl) ? String(_adMeta.AD.avanceAl) : ''; } catch (e) { return ''; } }
-function cvMesAD() { return cvAvanceAl().slice(0, 7) || fechaLocalISO().slice(0, 7); }
-// Objetivo del vendedor: se toma en vivo de AJUSTES → Objetivos (si son del mes del AD), así una
-// corrección de la tabla se ve al instante sin esperar al próximo AD. Si no, el que vino en el AD.
-function cvObjetivo(v, seg, guardado) {
-  try {
-    if ((OBJETIVOS_AD.filas || []).length && (!OBJETIVOS_AD.mes || OBJETIVOS_AD.mes === cvMesAD())) return adObjetivo(v, seg);
-  } catch (e) { /* sigue con el guardado */ }
-  return guardado || 0;
-}
-function cvBadgeVar(x) {      // comparaciones: crece = verde, cae = rojo
-  if (x === null || !isFinite(x)) return '<span class="text-muted">-</span>';
-  const r = Math.round(x * 100);
-  const cls = r > 0 ? 'var-pos' : r < 0 ? 'var-neg' : 'var-cero';
-  return `<span class="badge-semaforo ${cls}">${r > 0 ? '▲ +' : r < 0 ? '▼ ' : '● '}${r}%</span>`;
-}
-function cvBadgeAv(x) {
-  if (x === null || !isFinite(x)) return '<span class="text-muted">-</span>';
-  return `<span class="badge-semaforo ${claseAvance(x * 100)}">${(x * 100).toFixed(1)}%</span>`;
-}
-function htmlCierreVolumenes(modo) {
-  const seg = CV_SEG, mes = cvMesAD(), y1Mes = (AD_Y1.meses || {})[mes] || null;
-  const f1 = n => (n === null || n === undefined || !isFinite(n)) ? '-' : n.toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const vends = (DATA_COMPLETA.vendedores || []).slice().sort((a, b) => a.pv - b.pv);
-  const dato = v => {
-    const d = getKpiData(v, seg);
-    const y1 = y1Mes ? (+((y1Mes[String(v.pv)] || {})[seg]) || 0) : null;
-    return { obj: cvObjetivo(v, seg, +d.obj || 0), real: +d.real || 0, tend: +d.tend || 0, m1: +d.m1real || 0, y1, mreal: +d.mreal || 0, mnec: +d.mnec || 0 };
-  };
-  const cero = () => ({ obj: 0, real: 0, tend: 0, m1: 0, y1: y1Mes ? 0 : null, mreal: 0, mnec: 0 });
-  const sumar = (a, b) => { ['obj', 'real', 'tend', 'm1', 'mreal', 'mnec'].forEach(k => a[k] += b[k]); if (a.y1 !== null && b.y1 !== null) a.y1 += b.y1; return a; };
-  const celdas = x => `
-      <td>${x.obj ? f1(x.obj) : '-'}</td><td class="fw-bold">${f1(x.real)}</td><td>${x.obj ? cvBadgeAv(x.tend / x.obj) : '<span class="text-muted">-</span>'}</td>
-      <td>${f1(x.tend)}</td><td>${f1(x.m1)}</td><td>${x.m1 ? cvBadgeVar(x.tend / x.m1 - 1) : '<span class="text-muted">-</span>'}</td>
-      <td>${x.y1 === null ? '<span class="text-muted">s/d</span>' : f1(x.y1)}</td><td>${x.y1 ? cvBadgeVar(x.tend / x.y1 - 1) : '<span class="text-muted">-</span>'}</td>
-      <td>${f1(x.mreal)}</td><td class="text-danger">${x.obj ? f1(x.mnec) : '-'}</td>`;
-  const titulo = (t, estilo) => `<tr><td colspan="11" class="text-start fw-bold" style="${estilo}">${t}</td></tr>`;
-  const csv = [];
-  const filaV = (v, x, grupo) => { csv.push([grupo, v.pv, v.nombre, x]); return `<tr><td class="text-start ps-4">${v.pv} · ${v.nombre || ''}</td>${celdas(x)}</tr>`; };
-  const filaT = (t, x, estilo, grupo) => { csv.push([grupo, '', t, x]); return `<tr style="${estilo}"><td class="text-start fw-bold">${t}</td>${celdas(x)}</tr>`; };
-  const conDato = x => x.obj || Math.abs(x.real) > 0.05 || Math.abs(x.m1) > 0.05 || (x.y1 && Math.abs(x.y1) > 0.05);
-
-  // qué mesas se muestran: todas (vista de supervisores) o la elegida en "Vista"
-  const todas = modo === 'RESUMEN_SUPERVISORES';
-  const conocidos = new Set(CV_MESAS.flatMap(m => m.subs.flatMap(s => s.sv)));
-  // Y-1 de clientes cuyo vendedor de hoy no está en el planificador (o no tienen vendedor): van a OTROS
-  if (todas && y1Mes) Object.keys(y1Mes).forEach(k => { if (!vends.some(v => String(v.pv) === k))
-    vends.push({ pv: +k, nombre: +k ? 'Vendedor ' + k + ' (no está en el planificador)' : '(clientes sin vendedor hoy)', sv: '(fuera del planificador)', kpis: {} }); });
-  const grupos = CV_MESAS.map(m => ({ t: m.t, subs: m.subs.filter(s => todas || s.sv.includes(modo)) })).filter(m => m.subs.length);
-  if (todas) {
-    const otrosSv = [...new Set(vends.map(v => v.sv || '').filter(x => !conocidos.has(x)))];
-    if (otrosSv.length) grupos.push({ t: 'OTROS / VENDEDOR SIN SUPERVISOR', subs: [{ t: '', sv: otrosSv }] });
-  }
-  let html = '', tot = cero();
-  grupos.forEach(g => {
-    let h = titulo(g.t, 'background:#2b2f36;color:#fff'), stG = cero(), n = 0;
-    g.subs.forEach(sb => {
-      const lista = vends.filter(v => sb.sv.includes(v.sv || '')).map(v => [v, dato(v)]).filter(([, x]) => conDato(x));
-      if (!lista.length) return;
-      const st = cero();
-      if (sb.t) h += titulo(sb.t, 'background:#fff4ea;color:#7a3e0a');
-      lista.forEach(([v, x]) => { h += filaV(v, x, g.t + (sb.t ? ' · ' + sb.t : '')); sumar(st, x); });
-      if (sb.t) h += filaT('Subtotal ' + sb.t, st, 'background:#f6f7f9', g.t + ' · ' + sb.t);
-      sumar(stG, st); n++;
-    });
-    if (!n) return;
-    if (!(g.subs.length === 1 && g.subs[0].t)) h += filaT('TOTAL ' + g.t, stG, 'background:#eef0f3', g.t);
-    html += h; sumar(tot, stG);
-  });
-  const pie = todas ? `<tfoot class="table-dark fw-bold"><tr><td class="text-start">TOTAL EMPRESA · LOGÍSTICA TOTAL</td>${celdas(tot)}</tr></tfoot>` : '';
-  if (todas) csv.push(['', '', 'TOTAL EMPRESA', tot]);
-  window._cvCSV = csv;
-  const chips = SEGMENTOS_AD.map(sg => `<button class="btn btn-sm ${sg === seg ? 'btn-dark' : 'btn-outline-secondary'} py-0 px-2" onclick="CV_SEG='${sg}'; renderCierreD1()">${sg}</button>`).join(' ');
-  const avAl = cvAvanceAl() ? cvAvanceAl().split('-').reverse().join('/') : '';
-  const [yy, mm] = mes.split('-');
-  const nota = `Avance${avAl ? ' al ' + avAl : ''} (AD) · Real y M-1 por vendedor del comprobante · <b>Y-1</b> = ${mm}/${+yy - 1} completo, de los clientes que hoy tiene cada vendedor en su cartera (incluye anulados)` +
-    (y1Mes ? '' : ' · <span class="text-danger">todavía no llegó el Y-1 de este mes (lo sube la PC con la próxima actualización del tablero)</span>');
-  return `
-    <div class="card card-custom p-2 bg-white mb-2 shadow-sm">
-      <div class="d-flex flex-wrap gap-1 align-items-center">${chips}
-        <button class="btn btn-sm btn-outline-success py-0 px-2 ms-auto" onclick="cvExportar()"><i class="bi bi-file-earmark-excel"></i> Excel</button></div>
-      <small class="text-muted mt-1">${nota}</small>
-    </div>
-    <div class="card card-custom p-0 bg-white overflow-hidden shadow-sm mb-3">
-      <div class="px-3 py-2 fw-bold header-cierre">CIERRE ${seg}${todas ? '' : ' · ' + modo}</div>
-      <div class="table-responsive">
-        <table class="table table-bordered table-hover table-custom mb-0">
-          <thead><tr>
-            <th class="text-start header-cierre">VENDEDOR</th><th class="header-cierre">Objetivo</th><th class="header-cierre">Real</th><th class="header-cierre">Avance</th>
-            <th class="header-cierre">Tendencia</th><th class="header-cierre">M-1 Real</th><th class="header-cierre">Vs M-1</th>
-            <th class="header-cierre" title="Mismo mes del año pasado, cartera actual">Y-1</th><th class="header-cierre">Vs Y-1</th>
-            <th class="header-cierre">Med. real</th><th class="header-cierre">Med. nec.</th>
-          </tr></thead>
-          <tbody>${html || '<tr><td colspan="11" class="text-muted">Sin datos para esta vista.</td></tr>'}</tbody>${pie}
-        </table>
-      </div>
-    </div>`;
-}
-function cvExportar() {
-  const num = n => (n === null || n === undefined || !isFinite(n)) ? '' : String(Math.round(n * 1000) / 1000).replace('.', ',');
-  const pct = (a, b) => b ? num((a / b - 1) * 100) : '';
-  const head = ['Mesa', 'PV', 'Vendedor', 'Objetivo', 'Real', 'Avance %', 'Tendencia', 'M-1 real', 'Vs M-1 %', 'Y-1', 'Vs Y-1 %', 'Media real', 'Media nec.'];
-  const filas = (window._cvCSV || []).map(([g, pv, n, x]) => [g, pv, n, num(x.obj), num(x.real), x.obj ? num(x.tend / x.obj * 100) : '', num(x.tend), num(x.m1), pct(x.tend, x.m1), num(x.y1), pct(x.tend, x.y1), num(x.mreal), num(x.mnec)]);
-  const txt = [head, ...filas].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob(['﻿' + txt], { type: 'text/csv;charset=utf-8' }));
-  a.download = `Cierre ${CV_SEG} ${document.getElementById('cierreMesaSelect').value} ${cvMesAD()}.csv`;
-  document.body.append(a); a.click(); a.remove();
-}
-
-// ====================================================================
 // 2. PLANIFICACIÓN MATINAL (KPIs Dinámicos por Mesa y Plan = 0)
 // ====================================================================
 function onRoleChange() {
@@ -2001,7 +1880,12 @@ function getKpiData(vend, kpiNombre) {
   // o en una copia vieja de localStorage, de antes de este arreglo) le falte algún campo, nunca
   // se devuelve "undefined" para nada — se completa con 0 en vez de romper toda la pantalla.
   if (vend.kpis && vend.kpis[kpiNombre]) {
-    return Object.assign({}, kpiVacio(), vend.kpis[kpiNombre]);
+    const d = Object.assign({}, kpiVacio(), vend.kpis[kpiNombre]);
+    // La Media Necesaria puede venir negativa (vendedor que ya pasó su objetivo). Sumada en la mesa, esos
+    // sobrantes le restaban a lo que necesitan los demás y la mesa daba negativa sin llegar al objetivo.
+    d.mnec = Math.max(0, +d.mnec || 0);
+    if (typeof d.mnec_adv === 'number') d.mnec_adv = Math.max(0, d.mnec_adv);
+    return d;
   }
   return kpiVacio();
 }
@@ -2555,7 +2439,7 @@ function getKpiD1(vend, kpiNombre) {
     // (mostrar el real "de hoy" mezclaría el plan de ayer con la venta de hoy)
     _fotoSinReal: !tieneReal,
     mreal: m ? m.mreal : base.mreal,
-    mnec: m ? m.mnec : base.mnec,
+    mnec: m ? Math.max(0, +m.mnec || 0) : base.mnec,
     d14: m ? m.d14 : base.d14,
     d7: m ? m.d7 : base.d7,
     prevendido: m ? m.prevendido : base.prevendido
@@ -4393,61 +4277,68 @@ function renderConsolidadoGenerico(tbodyId, selectId, sufijo) {
   if (!tbody) return;
   const select = document.getElementById(selectId);
   const segmento = select ? select.value : 'CVZ CMQ';
-  const fMesa = (document.getElementById('filtroMesaConsolidado') || {}).value || 'TODAS';
-  const todas = fMesa === 'TODAS';
 
-  // Mesas en orden; la de Seco tiene dos submesas (cada vendedor está en UNA sola: no se duplica)
-  const grupos = CV_MESAS.map(m => ({ t: m.t, subs: m.subs.filter(sb => todas || (fMesa === 'SECO' && m.t.includes('SECO')) || sb.sv.includes(fMesa)) }))
-                         .filter(m => m.subs.length);
-  if (todas) {
-    const conocidos = new Set(CV_MESAS.flatMap(m => m.subs.flatMap(sb => sb.sv)));
-    const otros = [...new Set(DATA_COMPLETA.vendedores.map(v => v.sv || '').filter(x => !conocidos.has(x)))];
-    if (otros.length) grupos.push({ t: 'OTROS / SIN SUPERVISOR', subs: [{ t: '', sv: otros }] });
-  }
-  const cero = () => ({ obj: 0, real: 0, tend: 0, m1: 0 });
-  const fila = (etq, x, estilo, colsp) => {
-    const av = x.obj > 0 ? (x.tend / x.obj) * 100 : 0;
-    return `<tr class="fw-bold" style="${estilo}"><td class="text-start" colspan="3">${etq}</td>
-      <td>${x.obj.toFixed(1)}</td><td>${x.real.toFixed(1)}</td><td>${x.obj > 0 ? spanAvance(av.toFixed(1) + '%') : '-'}</td>
-      <td>${x.tend.toFixed(1)}</td><td>${x.m1.toFixed(1)}</td><td>${x.m1 > 0 ? spanVarPct(x.tend / x.m1 - 1) : '-'}</td></tr>`;
-  };
   let filas = '';
-  const tot = cero();
-  grupos.forEach(g => {
-    const stG = cero(); let n = 0, h = `<tr><td colspan="9" class="text-start fw-bold text-white" style="background:#2b2f36">${g.t}</td></tr>`;
-    g.subs.forEach(sb => {
-      const vends = DATA_COMPLETA.vendedores.filter(v => sb.sv.includes(v.sv || '')).sort((a, b) => a.nombre.localeCompare(b.nombre));
-      if (!vends.length) return;
-      if (sb.t) h += `<tr><td colspan="9" class="text-start fw-bold" style="background:#fff4ea;color:#7a3e0a">${sb.t}</td></tr>`;
-      const st = cero();
-      vends.forEach(v => {
-        const k = (v.kpis && v.kpis[segmento]) ? v.kpis[segmento] : {};
-        const obj = cvObjetivo(v, segmento, k['obj' + sufijo] || 0);
-        const real = k['real' + sufijo] || 0, tend = k['tend' + sufijo] || 0, m1real = k['m1real' + sufijo] || 0;
-        const avanceNum = obj > 0 ? (tend / obj) * 100 : 0;    // Avance = Tend / Objetivo (como el Excel)
-        st.obj += obj; st.real += real; st.tend += tend; st.m1 += m1real;
-        h += `
+  let totalObj = 0, totalReal = 0, totalTend = 0, totalM1 = 0;
+
+  SUPERVISORES_LIST.forEach(sv => {
+    const vendedoresMesa = DATA_COMPLETA.vendedores.filter(v => v.sv === sv).sort((a, b) => a.nombre.localeCompare(b.nombre));
+    if (!vendedoresMesa.length) return;
+    let subObj = 0, subReal = 0, subTend = 0, subM1 = 0;
+    vendedoresMesa.forEach(v => {
+      const k = (v.kpis && v.kpis[segmento]) ? v.kpis[segmento] : {};
+      const obj = k['obj' + sufijo] || 0;
+      const real = k['real' + sufijo] || 0;
+      const tend = k['tend' + sufijo] || 0;       // volumen proyectado del mes (ya viene del Excel)
+      const m1real = k['m1real' + sufijo] || 0;   // volumen real del mes anterior (del Excel)
+      const vsm1 = k['vsm1' + sufijo] || 0;       // fracción, ej. 0.1647 = +16.47% (del Excel)
+      // Avance = Tend / Objetivo (así lo define el propio Excel: la columna "Avance" es el
+      // resultado de Tend/Objetivo, no Real/Objetivo — lo confirmé celda por celda en el AD).
+      const avanceNum = obj > 0 ? (tend / obj) * 100 : 0;
+      subObj += obj; subReal += real; subTend += tend; subM1 += m1real;
+      filas += `
         <tr>
-          <td class="text-start text-muted">${v.sv || ''}</td>
+          <td class="text-start text-muted">${sv}</td>
           <td class="text-start">${v.nombre}</td>
           <td>${v.pv}</td>
           <td>${obj.toFixed(1)}</td>
           <td>${real.toFixed(1)}</td>
-          <td>${obj > 0 ? spanAvance(avanceNum.toFixed(1) + '%') : '-'}</td>
+          <td>${spanAvance(avanceNum.toFixed(1) + '%')}</td>
           <td>${tend.toFixed(1)}</td>
           <td>${m1real.toFixed(1)}</td>
-          <td>${m1real > 0 ? spanVarPct(tend / m1real - 1) : '-'}</td>
+          <td>${spanVarPct(vsm1)}</td>
         </tr>`;
-      });
-      if (sb.t) h += fila('SUBTOTAL ' + sb.t.toUpperCase(), st, 'background:#f6f7f9');
-      Object.keys(st).forEach(c => stG[c] += st[c]); n++;
     });
-    if (!n) return;
-    if (!(g.subs.length === 1 && g.subs[0].t)) h += fila('TOTAL ' + g.t, stG, 'background:#e9ecef');
-    filas += h;
-    Object.keys(stG).forEach(c => tot[c] += stG[c]);
+    const subAvancePct = subObj > 0 ? (subTend / subObj) * 100 : 0;
+    const subVsM1 = subM1 > 0 ? (subReal - subM1) / subM1 : 0;
+    filas += `
+      <tr class="fw-bold" style="background:#e9ecef;">
+        <td class="text-start" colspan="2">SUBTOTAL ${sv}</td>
+        <td></td>
+        <td>${subObj.toFixed(1)}</td>
+        <td>${subReal.toFixed(1)}</td>
+        <td>${spanAvance(subAvancePct.toFixed(1) + '%')}</td>
+        <td>${subTend.toFixed(1)}</td>
+        <td>${subM1.toFixed(1)}</td>
+        <td>${spanVarPct(subVsM1)}</td>
+      </tr>`;
+    totalObj += subObj; totalReal += subReal; totalTend += subTend; totalM1 += subM1;
   });
-  if (todas) filas += fila('LOGISTICA TOTAL', tot, 'background:#212529;color:#fff');
+
+  const totalAvancePct = totalObj > 0 ? (totalTend / totalObj) * 100 : 0;
+  const totalVsM1 = totalM1 > 0 ? (totalReal - totalM1) / totalM1 : 0;
+  filas += `
+    <tr class="fw-bold text-white" style="background:#212529;">
+      <td class="text-start" colspan="2">LOGISTICA TOTAL</td>
+      <td></td>
+      <td>${totalObj.toFixed(1)}</td>
+      <td>${totalReal.toFixed(1)}</td>
+      <td>${totalAvancePct.toFixed(1)}%</td>
+      <td>${totalTend.toFixed(1)}</td>
+      <td>${totalM1.toFixed(1)}</td>
+      <td>${(totalVsM1 * 100).toFixed(0)}%</td>
+    </tr>`;
+
   tbody.innerHTML = filas;
 }
 
@@ -4702,7 +4593,8 @@ async function restaurarPlanDesdeFoto(fecha) {
 function actualizarDesdeFilasAD(filas, opciones) {
   // Si el AD ya se cargó HOY (re-subida para corregir algo), la planificación que los vendedores ya
   // hicieron se CONSERVA; solo arranca en 0 al cargar el AD de un día nuevo.
-  const adYaCargadoHoy = (DATA_COMPLETA.cargas || {}).AD === fechaLocalISO();
+  const conservarPlan = !!(opciones && opciones.conservarPlan);   // re-aplicar el AD sin tocar los planes
+  const adYaCargadoHoy = conservarPlan || (DATA_COMPLETA.cargas || {}).AD === fechaLocalISO();
   // Cargar el AD pone todos los planes en 0. De noche es lo normal; de día casi seguro es un accidente
   // (los vendedores ya planificaron), así que se pide confirmación si hay planes cargados.
   if (!(opciones && opciones.auto) && !adYaCargadoHoy && new Date().getHours() < 17) {
@@ -4738,7 +4630,7 @@ function actualizarDesdeFilasAD(filas, opciones) {
     }
   });
   DATA_COMPLETA.cargas = Object.assign(DATA_COMPLETA.cargas || {}, { AD: fechaLocalISO() });
-  guardarVendedoresCompleto(DATA_COMPLETA.vendedores, { conPlan: !adYaCargadoHoy });
+  guardarVendedoresCompleto(DATA_COMPLETA.vendedores, { conPlan: !adYaCargadoHoy, conAD: true });
   dbFire.collection('cargas').doc('estado').set({ AD: DATA_COMPLETA.cargas.AD }, { merge: true }).catch(e => console.warn(e));
 }
 
@@ -4774,7 +4666,7 @@ function actualizarDesdeFilasADV(filas) {
     }
   });
   DATA_COMPLETA.cargas = Object.assign(DATA_COMPLETA.cargas || {}, { ADV: fechaLocalISO() });
-  guardarVendedoresCompleto(DATA_COMPLETA.vendedores);
+  guardarVendedoresCompleto(DATA_COMPLETA.vendedores, { conADV: true });
   dbFire.collection('cargas').doc('estado').set({ ADV: DATA_COMPLETA.cargas.ADV }, { merge: true }).catch(e => console.warn(e));
   actualizarRealYHistorialHoy();
 }
@@ -5156,12 +5048,6 @@ function iniciarListenersFirestore() {
     renderControlMarcas();
   }, err => console.warn("Listener control_marcas:", err));
 
-  dbFire.collection('config').doc('ad_y1').onSnapshot(doc => {
-    AD_Y1 = doc.exists ? Object.assign({ meses: {}, topCal: [] }, doc.data()) : { meses: {}, topCal: [] };
-    const sel = document.getElementById('cierreNegocioSelect');
-    if (sel && sel.value === 'VOLUMENES') renderCierreD1();
-  }, err => console.warn("Listener ad_y1:", err));
-
   refConfigObjetivos().onSnapshot(doc => {
     OBJETIVOS_AD = doc.exists ? Object.assign({ mes: '', filas: [] }, doc.data()) : { mes: '', filas: [] };
     renderObjetivosAjustes();
@@ -5256,10 +5142,7 @@ const AUTO_API_HORARIOS = {
 };
 const SEGMENTOS_AD = ['CVZ CMQ', 'PREMIUM', 'CORE + VALUE', 'UNG', 'AGUAS', 'LATONES', 'TOP', 'BALANCED CHOICES'];
 const AD_TIPOS = ['AD', 'ADV'];
-let OBJETIVOS_AD = { mes: '', filas: [] };
-// Y-1 por vendedor (lo sube la PC con el tablero): { meses: { 'AAAA-MM': { pv: { seg: HL } } }, topCal: [calibres TOP] }
-let AD_Y1 = { meses: {}, topCal: [] };
-let CV_SEG = 'CVZ CMQ';      // segmento elegido en "Cierre de volúmenes"   // filas: [{ pv, nombre, obj: { 'CVZ CMQ': 730, ... } }]
+let OBJETIVOS_AD = { mes: '', filas: [] };   // filas: [{ pv, nombre, obj: { 'CVZ CMQ': 730, ... } }]
 const _adMeta = {};
 let _adAplicado = {};
 const _adPendienteManual = {};
@@ -5565,19 +5448,12 @@ function adSegmentosDe(marcaDesc, cal, un) {
     if (info.esTop) segs.push('TOP');
     if (info.esBc) segs.push('BALANCED CHOICES');
   }
-  // Vol TOP = UNG en los calibres TOP (lista del tablero, Ajustes → Calibres TOP; la sube la PC)
-  if (un === 3 && (AD_Y1.topCal || []).includes(cal) && !segs.includes('TOP')) segs.push('TOP');
   return segs;
 }
 
 function adObjetivo(v, seg) {
   const filas = OBJETIVOS_AD.filas || [];
-  // Si la tabla pegada trae filas de mesa/total (ej. "SECO ROBERTO ENRIQUE MESA" con el mismo PV que el
-  // vendedor "SECO ROBERTO ENRIQUE SV"), primero se busca PV + nombre, después nombre, y recién ahí PV solo.
-  const esGrupo = x => /MESA|TOTAL/i.test(String(x.nombre || ''));
-  const f = filas.find(x => x.pv && x.pv === v.pv && adNormNombre(x.nombre) === adNormNombre(v.nombre))
-         || filas.find(x => adNormNombre(x.nombre) === adNormNombre(v.nombre))
-         || filas.find(x => x.pv && x.pv === v.pv && !esGrupo(x));
+  const f = filas.find(x => x.pv && x.pv === v.pv) || filas.find(x => adNormNombre(x.nombre) === adNormNombre(v.nombre));
   return f && f.obj ? (parseFloat(f.obj[seg]) || 0) : 0;
 }
 
@@ -5640,9 +5516,10 @@ async function adLeerDatos(tipo) {
 
 // manual=true: botón "Aplicar ... ahora" (siempre aplica). Automático: el AD solo se aplica solo
 // de 19:00 a 07:30 (y el AD(V) desde las 15:05), para no poner en 0 una planificación que el equipo ya está haciendo.
-async function adAplicar(tipo, manual) {
+async function adAplicar(tipo, manual, opc) {
+  opc = opc || {};
   if (_adOcupado) return;
-  if (!DATA_COMPLETA.vendedores || !DATA_COMPLETA.vendedores.length) { setTimeout(() => adAplicar(tipo, manual), 3000); return; }
+  if (!DATA_COMPLETA.vendedores || !DATA_COMPLETA.vendedores.length) { setTimeout(() => adAplicar(tipo, manual, opc), 3000); return; }
   const nombre = tipo === 'AD' ? 'AD' : 'AD(V)';
   _adOcupado = true;
   try {
@@ -5673,12 +5550,12 @@ async function adAplicar(tipo, manual) {
       });
       if (!libre) return;
     } else {
-      if (tipo === 'AD' && !confirm('¿Aplicar el AD (avance al ' + meta.avanceAl + ')?\n\nSi es de un día nuevo, la planificación de los vendedores vuelve a 0.')) return;
+      if (tipo === 'AD' && !opc.conservarPlan && !confirm('¿Aplicar el AD (avance al ' + meta.avanceAl + ')?\n\nSi es de un día nuevo, la planificación de los vendedores vuelve a 0.')) return;
       await refCargas().set({ [campo]: meta.version }, { merge: true });
     }
     autoApiPintar('⏳ Armando el ' + nombre + '…', 'text-primary');
     const { filas, ddv } = adArmarFilas(datos, meta);
-    if (tipo === 'AD') actualizarDesdeFilasAD(filas, { auto: true });
+    if (tipo === 'AD') actualizarDesdeFilasAD(filas, { auto: true, conservarPlan: !!opc.conservarPlan });
     else actualizarDesdeFilasADV(filas);
     delete _adPendienteManual[tipo];
     try { renderAnalistaView(); } catch (e) { console.warn(e); }
@@ -5775,6 +5652,81 @@ try {
   // al abrir: se espera a que lleguen vendedores, marcas, objetivos y feriados
   setTimeout(() => { adArrancando = false; (async () => { for (const t of AD_TIPOS) if (_adMeta[t]) await adAplicar(t, false); })(); }, 9000);
 } catch (e) { console.warn('AD automático:', e); }
+</script>
+<script>
+// ---------- Auto-actualización de la página ----------
+// Los supervisores dejan el planificador abierto días enteros con una versión vieja del código (y con datos
+// viejos en memoria). Esto detecta que se subió una versión nueva (o que cambió el día) y recarga sola
+// cuando la persona no está tocando nada.
+(function () {
+  const REVISAR_CADA_MS = 3 * 60 * 1000;     // cada 3 minutos (y al volver a la pestaña)
+  const INACTIVO_MS = 20 * 1000;             // "no está tocando nada" = 20 s sin mouse ni teclado
+  const CUENTA_ATRAS_S = 10;
+  const diaCarga = (typeof fechaLocalISO === 'function') ? fechaLocalISO() : new Date().toISOString().slice(0, 10);
+  let base = null, ultimaActividad = Date.now(), avisando = false, recargando = false;
+  ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'wheel'].forEach(ev => window.addEventListener(ev, () => { ultimaActividad = Date.now(); }, { passive: true, capture: true }));
+
+  async function huella() {
+    try {
+      const r = await fetch(location.pathname + '?_v=' + Date.now(), { method: 'HEAD', cache: 'no-store' });
+      if (!r.ok) return null;
+      return (r.headers.get('etag') || '') + '|' + (r.headers.get('last-modified') || '') + '|' + (r.headers.get('content-length') || '');
+    } catch (e) { return null; }
+  }
+  function editando() {
+    const a = document.activeElement;
+    return !!a && (a.tagName === 'TEXTAREA' || a.isContentEditable || (a.tagName === 'INPUT' && !['button', 'checkbox', 'radio', 'file', 'submit'].includes(a.type)));
+  }
+  function aviso(txt, conBoton) {
+    let el = document.getElementById('avisoNuevaVersion');
+    if (!el) {
+      el = document.createElement('div'); el.id = 'avisoNuevaVersion';
+      el.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#1a1d22;color:#fff;border:2px solid #f07f1d;border-radius:10px;padding:10px 16px;font:600 14px system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35);display:flex;gap:12px;align-items:center;max-width:92vw';
+      document.body.appendChild(el);
+    }
+    el.innerHTML = '<span>' + txt + '</span>' + (conBoton ? '<button type="button" style="background:#f07f1d;color:#fff;border:0;border-radius:6px;padding:4px 12px;font-weight:700;cursor:pointer" onclick="window.__recargarPlanificador()">Actualizar ahora</button>' : '');
+  }
+  async function recargar() {
+    if (recargando) return; recargando = true;
+    try { await fetch(location.pathname, { cache: 'reload' }); } catch (e) { /* igual se recarga */ }
+    location.reload();
+  }
+  window.__recargarPlanificador = recargar;
+
+  function programar(motivo) {
+    if (avisando || recargando) return;
+    avisando = true;
+    const intentar = () => {
+      const quieto = Date.now() - ultimaActividad >= INACTIVO_MS || document.hidden;
+      if (editando() && !(document.hidden && Date.now() - ultimaActividad > 120000)) {
+        aviso('🔄 ' + motivo + ' Se actualiza apenas termines de escribir.', true);
+        setTimeout(intentar, 5000); return;
+      }
+      if (!quieto) { aviso('🔄 ' + motivo + ' Se actualiza cuando dejes de tocar la pantalla.', true); setTimeout(intentar, 5000); return; }
+      let n = CUENTA_ATRAS_S;
+      const tick = () => {
+        if (Date.now() - ultimaActividad < 3000 && !document.hidden && n > 3) { aviso('🔄 ' + motivo + ' Esperando a que dejes de tocar…', true); setTimeout(intentar, 5000); return; }
+        if (n <= 0) { recargar(); return; }
+        aviso('🔄 ' + motivo + ' Actualizando en ' + n + ' s…', true); n--; setTimeout(tick, 1000);
+      };
+      tick();
+    };
+    intentar();
+  }
+
+  async function revisar() {
+    if (avisando || recargando) return;
+    if (typeof fechaLocalISO === 'function' && fechaLocalISO() !== diaCarga) { programar('Cambió el día.'); return; }
+    const h = await huella();
+    if (!h) return;
+    if (base === null) { base = h; return; }
+    if (h !== base) programar('Hay una versión nueva del planificador.');
+  }
+  huella().then(h => { base = h; });
+  setInterval(revisar, REVISAR_CADA_MS);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) revisar(); });
+  window.addEventListener('online', revisar);
+})();
 </script>
 </body>
 </html>
