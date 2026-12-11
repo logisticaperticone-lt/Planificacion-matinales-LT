@@ -1102,39 +1102,59 @@ const SUPERVISORES_LIST = [
 // los de volumen (sin prefijo y VOL ...) — para que al elegir KPI 1 / KPI 2 de una mesa aparezcan
 // agrupados por tipo, en vez de mezclados.
 const LISTA_KPIS_TOTAL = [
-  // --- Cobertura / clientes nuevos ---
-  "COB MICHELOB",
-  "COB PURE GOLD",
-  "COB CZA",
-  "COB PREMIUM",
-  "COB UNG",
-  "COB LATONES",
-  "COB BALANCED CHOICES",
-  "COB LATONES 1890",
-  "CCC GATORADE",
+  // --- Cobertura / clientes nuevos (CCC) ---
+  "CCC CZA",
+  "CCC PREMIUM",
+  "CCC ANDES ORIGEN",
+  "CCC LATITAS CZA",
+  "CCC BRAHMA FT",
+  "CCC BALANCED CHOICES",
+  "CCC PURE GOLD",
+  "CCC MICHELOB",
+  "CCC 0.0",
+  "CCC VALUE",
+  "CCC UNG",
   "CCC RED BULL",
   "CCC CONVIVENCIA PEPSI/PEPSI BLACK 1.5L/2L",
-  "CCC VALUE",
-  "CCC 0.0",
+  "CCC GATORADE",
+  "CCC JAGGERMEISTER",
   "CCC INNOVACIONES CORE",
-  // --- Volumen ---
-  "LATONES",
-  "TOP",
-  "CORE + VALUE",
-  "PREMIUM",
-  "BALANCED CHOICES",
+  // --- Volumen (VOL) ---
+  "VOL CZA",
+  "VOL PREMIUM",
+  "VOL ANDES ORIGEN",
+  "VOL LATITAS CZA",
+  "VOL BRAHMA FT",
+  "VOL BALANCED CHOICES",
   "VOL PURE GOLD",
   "VOL MICHELOB",
-  "VOL BALANCED CHOICES",
-  "VOL LATONES",
-  "VOL LATONES 1890",
-  "VOL GATORADE",
-  "VOL RED BULL",
-  "VOL VALUE",
   "VOL 0.0",
+  "VOL VALUE",
+  "VOL UNG",
+  "VOL RED BULL",
+  "VOL CONVIVENCIA PEPSI/PEPSI BLACK 1.5L/2L",
+  "VOL GATORADE",
+  "VOL JAGGERMEISTER",
   "VOL INNOVACIONES CORE"
 ];
 
+// Nombres viejos -> nombres actuales (COB pasó a CCC; los de volumen "pelados" pasaron a VOL ...). Sirve para que lo que
+// ya estaba guardado (KPIs de las mesas, fotos D-1, planes cargados) siga funcionando sin perder nada.
+const KPI_NOMBRE_VIEJO = {
+  'CCC MICHELOB': 'COB MICHELOB', 'CCC PURE GOLD': 'COB PURE GOLD', 'CCC CZA': 'COB CZA', 'CCC PREMIUM': 'COB PREMIUM',
+  'CCC UNG': 'COB UNG', 'CCC BALANCED CHOICES': 'COB BALANCED CHOICES',
+  'VOL PREMIUM': 'PREMIUM', 'VOL CZA': 'CVZ CMQ', 'VOL UNG': 'UNG'
+};
+const KPI_NOMBRE_NUEVO = {};
+Object.keys(KPI_NOMBRE_VIEJO).forEach(n => { KPI_NOMBRE_NUEVO[KPI_NOMBRE_VIEJO[n]] = n; });
+Object.assign(KPI_NOMBRE_NUEVO, { 'BALANCED CHOICES': 'VOL BALANCED CHOICES', 'COB LATONES': 'CCC MICHELOB', 'COB LATONES 1890': 'CCC MICHELOB',
+  'LATONES': 'VOL MICHELOB', 'TOP': 'VOL PREMIUM', 'CORE + VALUE': 'VOL VALUE' });
+// Devuelve el nombre actual de un KPI guardado con un nombre viejo ('CVZ CMQ'/'UNG' son claves internas del AD: no se tocan)
+function kpiNombreActual(n) {
+  if (n === 'CVZ CMQ' || n === 'UNG') return n;
+  if (LISTA_KPIS_TOTAL.includes(n)) return n;
+  return KPI_NOMBRE_NUEVO[n] || n;
+}
 // Base cargada con los datos reales de AD.xlsx, AD(V).xlsx y VESPER.xlsx
 let DATA_COMPLETA = {"mesas_kpis": {"CORSINO PEDRO": ["COB MICHELOB", "COB PURE GOLD"], "MORENO FERNANDO": ["LATONES", "CORE + VALUE"], "ANTUAL PAULA": ["PREMIUM", "COB UNG"], "MESA AS": ["COB MICHELOB", "COB PURE GOLD"], "MESA MAYORISTA": ["TOP", "BALANCED CHOICES"]}, "vendedores": [{"pv": 11, "nombre": "JUAN CARLOS VEGA", "sv": "CORSINO PEDRO", "estado": "Pendiente", "kpis": {}}, {"pv": 13, "nombre": "ALTAMIRANO BAHAMONDES TOMAS", "sv": "CORSINO PEDRO", "estado": "Pendiente", "kpis": {}}, {"pv": 7, "nombre": "ACEVEDO MARIA EUGENIA", "sv": "CORSINO PEDRO", "estado": "Pendiente", "kpis": {}}, {"pv": 1, "nombre": "LAUTARO RUBEN SALINA", "sv": "CORSINO PEDRO", "estado": "Pendiente", "kpis": {}}, {"pv": 9, "nombre": "MILLAIN BETIANA", "sv": "CORSINO PEDRO", "estado": "Pendiente", "kpis": {}}, {"pv": 10, "nombre": "MORA MAURO", "sv": "CORSINO PEDRO", "estado": "Pendiente", "kpis": {}}, {"pv": 12, "nombre": "MUÑOZ DAMIAN", "sv": "CORSINO PEDRO", "estado": "Pendiente", "kpis": {}}, {"pv": 21, "nombre": "JOAQUIN GUSTAVO VALLEJOS", "sv": "CORSINO PEDRO", "estado": "Pendiente", "kpis": {}}, {"pv": 14, "nombre": "MORA MATIAS ARIEL", "sv": "MORENO FERNANDO", "estado": "Pendiente", "kpis": {}}, {"pv": 16, "nombre": "NUÑEZ MAURO", "sv": "MORENO FERNANDO", "estado": "Pendiente", "kpis": {}}, {"pv": 17, "nombre": "KEBERLEIN ARIANA", "sv": "MORENO FERNANDO", "estado": "Pendiente", "kpis": {}}, {"pv": 8, "nombre": "MAXIMILIANO FRANCISCO MARTIRE", "sv": "MORENO FERNANDO", "estado": "Pendiente", "kpis": {}}, {"pv": 3, "nombre": "MARQUEZ JOAQUIN", "sv": "MORENO FERNANDO", "estado": "Pendiente", "kpis": {}}, {"pv": 18, "nombre": "ORLANDO JOSÉ REYES MORA", "sv": "MORENO FERNANDO", "estado": "Pendiente", "kpis": {}}, {"pv": 15, "nombre": "ARAVENA CRISTIAN ADRIÁN", "sv": "MORENO FERNANDO", "estado": "Pendiente", "kpis": {}}, {"pv": 4, "nombre": "FIGUEROA  JONATHAN", "sv": "ANTUAL PAULA", "estado": "Pendiente", "kpis": {}}, {"pv": 5, "nombre": "LEON ABRIL CANDELA", "sv": "ANTUAL PAULA", "estado": "Pendiente", "kpis": {}}, {"pv": 2, "nombre": "RODRIGO D´URSO PAEZ", "sv": "ANTUAL PAULA", "estado": "Pendiente", "kpis": {}}, {"pv": 20, "nombre": "MELINAO LUCAS", "sv": "MESA AS", "estado": "Pendiente", "kpis": {}}, {"pv": 19, "nombre": "GOMEZ RAUL ALEJANDRO", "sv": "MESA AS", "estado": "Pendiente", "kpis": {}}, {"pv": 6, "nombre": "SECO ROBERTO ENRIQUE SV", "sv": "MESA MAYORISTA", "estado": "Pendiente", "kpis": {}}]};
 
@@ -1149,11 +1169,11 @@ let DATOS_VESPERTINA = [
 // Helper para obtener los 2 KPIs de una mesa
 function getKpisForMesa(sv) {
   if (DATA_COMPLETA.mesas_kpis && DATA_COMPLETA.mesas_kpis[sv]) {
-    return DATA_COMPLETA.mesas_kpis[sv];
+    return DATA_COMPLETA.mesas_kpis[sv].map(kpiNombreActual);
   }
   const item = DATOS_VESPERTINA.find(d => d.sv === sv);
-  if (item) return [item.kpi1_name, item.kpi2_name];
-  return ["COB MICHELOB", "COB PURE GOLD"];
+  if (item) return [item.kpi1_name, item.kpi2_name].map(kpiNombreActual);
+  return ["CCC MICHELOB", "CCC PURE GOLD"];
 }
 
 // ====================================================================
@@ -1695,8 +1715,8 @@ function renderCierreD1() {
 
   // MODO 2: DETALLE ESPECÍFICO DE UN NEGOCIO (CON MEDIAS Y DESVÍOS)
   let kpiKey = negocio;
-  if (negocio === 'SEL1') kpiKey = 'COB MICHELOB';
-  if (negocio === 'SEL2') kpiKey = 'COB PURE GOLD';
+  if (negocio === 'SEL1') kpiKey = 'CCC MICHELOB';
+  if (negocio === 'SEL2') kpiKey = 'CCC PURE GOLD';
   // Para KPI 1 y KPI 2 se ocultan Media Real / 7 días / 14 días / Vs Med Real (a pedido) —
   // se conserva Med-nec, Plan, Real, Var y Vs Med Nec.
   const esSel = (negocio === 'SEL1' || negocio === 'SEL2');
@@ -1879,6 +1899,21 @@ function getKpiData(vend, kpiNombre) {
   // Se funde SIEMPRE sobre la base de kpiVacio(): así, aunque el objeto guardado (en Firestore
   // o en una copia vieja de localStorage, de antes de este arreglo) le falte algún campo, nunca
   // se devuelve "undefined" para nada — se completa con 0 en vez de romper toda la pantalla.
+  const viejo = KPI_NOMBRE_VIEJO[kpiNombre];
+  if (viejo && vend.kpis && vend.kpis[viejo]) {
+    // Mismo KPI con su nombre anterior: se completa con lo que ya estaba cargado (objetivos del AD, plan, compromiso...)
+    // y lo calculado con el nombre nuevo (cobertura / real de VESPER) tiene prioridad.
+    const nuevo = vend.kpis[kpiNombre] || {};
+    const d = Object.assign({}, kpiVacio(), vend.kpis[viejo], nuevo);
+    ['plan', 'compromiso', 'compromisoProx'].forEach(c => { if (!nuevo[c] && vend.kpis[viejo][c]) d[c] = vend.kpis[viejo][c]; });
+    ['obj','real','tend','mreal','mnec','d14','d7','prevendido','m1real','vsm1','avance'].forEach(c => {
+      if ((nuevo[c] === undefined || nuevo[c] === 0) && vend.kpis[viejo][c] !== undefined) d[c] = vend.kpis[viejo][c];
+    });
+    if (typeof d.hoy_adv !== 'number' && typeof vend.kpis[viejo].hoy_adv === 'number') d.hoy_adv = vend.kpis[viejo].hoy_adv;
+    d.mnec = Math.max(0, +d.mnec || 0);
+    if (typeof d.mnec_adv === 'number') d.mnec_adv = Math.max(0, d.mnec_adv);
+    return d;
+  }
   if (vend.kpis && vend.kpis[kpiNombre]) {
     const d = Object.assign({}, kpiVacio(), vend.kpis[kpiNombre]);
     // La Media Necesaria puede venir negativa (vendedor que ya pasó su objetivo). Sumada en la mesa, esos
@@ -2103,32 +2138,39 @@ function infoDeMarca(marcaTexto) {
 
 // Definición de cada KPI "de clientes nuevos" o "de volumen" en base a las filas normalizadas
 const DEFINICIONES_KPI_VENTA = {
-  'COB CZA':              { tipo: 'cobertura', filtro: f => f.unidadNegocio === 1 },
-  'COB UNG':               { tipo: 'cobertura', filtro: f => f.unidadNegocio === 3 },
-  'COB PURE GOLD':         { tipo: 'cobertura', filtro: f => f.marca === 'STELLA ARTOIS PURE GOLD' },
-  'COB MICHELOB':          { tipo: 'cobertura', filtro: f => f.marca === 'MICHELOB ULTRA' },
-  'COB BALANCED CHOICES':  { tipo: 'cobertura', filtro: f => f.segBc === 'BALANCEDCHOICES' },
-  'COB LATONES':           { tipo: 'cobertura', filtro: f => f.calibre === 566 },
-  'COB LATONES 1890':      { tipo: 'cobertura', filtro: f => f.calibre === 566 && f.marca === 'QUILMES 1890' },
-  'CCC GATORADE':          { tipo: 'cobertura', filtro: f => f.marca === 'GATORADE' },
-  'CCC RED BULL':          { tipo: 'cobertura', filtro: f => f.marca === 'RED BULL' },
-  'VOL PURE GOLD':         { tipo: 'volumen', filtro: f => f.marca === 'STELLA ARTOIS PURE GOLD' },
-  'VOL MICHELOB':          { tipo: 'volumen', filtro: f => f.marca === 'MICHELOB ULTRA' },
-  'VOL BALANCED CHOICES':  { tipo: 'volumen', filtro: f => f.segBc === 'BALANCEDCHOICES' },
-  'VOL LATONES':           { tipo: 'volumen', filtro: f => f.calibre === 566 },
-  'VOL LATONES 1890':      { tipo: 'volumen', filtro: f => f.calibre === 566 && f.marca === 'QUILMES 1890' },
-  'VOL GATORADE':          { tipo: 'volumen', filtro: f => f.marca === 'GATORADE' },
-  'VOL RED BULL':          { tipo: 'volumen', filtro: f => f.marca === 'RED BULL' },
+  // Cada KPI tiene su par CCC (cobertura / clientes nuevos) y VOL (volumen). Se arman abajo con las mismas reglas.
   // --- Nuevos KPIs de segmento CZA — leen la tabla editable de la pestaña AJUSTES (SEGMENTACION_MARCAS /
   // INNOVACIONES_CORE_CODIGOS), no una lista fija: cambiar la segmentación ahí los actualiza sin tocar código.
   // Cada uno con su par VOL (volumen) y CCC (clientes nuevos / cobertura), igual que MICHELOB, PURE GOLD, etc.
-  'VOL VALUE':             { tipo: 'volumen',   filtro: f => (infoDeMarca(f.marca) || {}).segDetallado === 'VALUE' },
-  'CCC VALUE':             { tipo: 'cobertura', filtro: f => (infoDeMarca(f.marca) || {}).segDetallado === 'VALUE' },
-  'VOL 0.0':               { tipo: 'volumen',   filtro: f => (infoDeMarca(f.marca) || {}).es00 === true },
-  'CCC 0.0':               { tipo: 'cobertura', filtro: f => (infoDeMarca(f.marca) || {}).es00 === true },
-  'VOL INNOVACIONES CORE': { tipo: 'volumen',   filtro: f => INNOVACIONES_CORE_CODIGOS.includes(f.articulo) },
-  'CCC INNOVACIONES CORE': { tipo: 'cobertura', filtro: f => INNOVACIONES_CORE_CODIGOS.includes(f.articulo) }
+  // (las definiciones CCC/VOL se agregan justo debajo, con DEF_KPI_BASE)
 };
+
+const _marcaAgr = f => String((infoDeMarca(f.marca) || {}).marcaAgrupada || '');
+const _esBrahmaFT = f => f.marca.startsWith('BRAHMA FT') || (INNOVACIONES_CORE_CODIGOS.includes(f.articulo) && f.marca.includes('BRAHMA'));
+// Regla de cada KPI (compartida por su versión CCC y su versión VOL). Todo sale de la tabla de Ajustes (marcas / innovaciones core).
+const DEF_KPI_BASE = {
+  'CZA':              f => f.unidadNegocio === 1,
+  'UNG':              f => f.unidadNegocio === 3,
+  'PREMIUM':          f => f.segCza === 'PREMIUM',
+  'ANDES ORIGEN':     f => _marcaAgr(f) === 'ANDES ORIGEN',
+  'BRAHMA FT':        f => _esBrahmaFT(f),
+  'LATITAS CZA':      f => INNOVACIONES_CORE_CODIGOS.includes(f.articulo) && !_esBrahmaFT(f),
+  'BALANCED CHOICES': f => f.segBc === 'BALANCEDCHOICES',
+  'PURE GOLD':        f => f.marca === 'STELLA ARTOIS PURE GOLD',
+  'MICHELOB':         f => f.marca === 'MICHELOB ULTRA',
+  '0.0':              f => (infoDeMarca(f.marca) || {}).es00 === true,
+  'VALUE':            f => (infoDeMarca(f.marca) || {}).segDetallado === 'VALUE',
+  'RED BULL':         f => f.marca === 'RED BULL',
+  'GATORADE':         f => f.marca === 'GATORADE',
+  'JAGGERMEISTER':    f => f.marca.startsWith('JAGGERMEISTER') || f.marca.startsWith('JAGERMEISTER'),
+  'INNOVACIONES CORE': f => INNOVACIONES_CORE_CODIGOS.includes(f.articulo)
+};
+DEFINICIONES_KPI_VENTA['VOL CONVIVENCIA PEPSI/PEPSI BLACK 1.5L/2L'] = { tipo: 'volumen', filtro: f => f.marca === 'PEPSI' && (f.calibre === 4 || f.calibre === 2) };
+Object.keys(DEF_KPI_BASE).forEach(n => {
+  DEFINICIONES_KPI_VENTA['CCC ' + n] = { tipo: 'cobertura', filtro: DEF_KPI_BASE[n] };
+  DEFINICIONES_KPI_VENTA['VOL ' + n] = { tipo: 'volumen',   filtro: DEF_KPI_BASE[n] };
+});
+
 const KPI_CONVIVENCIA = 'CCC CONVIVENCIA PEPSI/PEPSI BLACK 1.5L/2L';
 
 // Filtros de "quién ya compró esto" para los KPIs que NO están en DEFINICIONES_KPI_VENTA — los
@@ -2362,7 +2404,7 @@ function recalcularVentasAvanzadas() {
   }
   const isoVesper = fechaLocalISO(fechaObjetivoEntrega(2));
   const nombresKpiEnUso = new Set();
-  Object.values(DATA_COMPLETA.mesas_kpis || {}).forEach(par => { (par || []).forEach(n => { if (n) nombresKpiEnUso.add(n); }); });
+  Object.values(DATA_COMPLETA.mesas_kpis || {}).forEach(par => { (par || []).forEach(n => { if (n) nombresKpiEnUso.add(kpiNombreActual(n)); }); });
   nombresKpiEnUso.forEach(kpiNombre => {
     const filtro = filtroCoberturaParaKpi(kpiNombre);
     if (!filtro) return; // KPI sin filtro de marca/segmento conocido (no debería pasar, pero por las dudas)
@@ -2405,6 +2447,19 @@ function fechaLocalISO(d) {
 }
 
 // Foto más reciente ANTERIOR a hoy (la que corresponde al Cierre D-1)
+// Foto de HOY (solo existe si el Jefe de Ventas ya apretó "Confirmar y Guardar Foto AD(D-1)"): trae el plan de hoy
+function getFotoPlanHoy() {
+  const f = DATA_COMPLETA.fotos_d1 || {};
+  return f[fechaLocalISO()] || null;
+}
+function _valorFoto(obj, kpi) {
+  if (!obj) return undefined;
+  if (typeof obj[kpi] === 'number') return obj[kpi];
+  const v = KPI_NOMBRE_VIEJO[kpi], n = KPI_NOMBRE_NUEVO[kpi];
+  if (v && typeof obj[v] === 'number') return obj[v];
+  if (n && typeof obj[n] === 'number') return obj[n];
+  return undefined;
+}
 function getFotoD1() {
   const f = DATA_COMPLETA.fotos_d1 || {};
   const hoy = fechaLocalISO();
@@ -2416,7 +2471,7 @@ function getKpisD1(sv) {
   const foto = getFotoD1();
   if (foto) {
     const e = (foto.datos || []).find(x => x.sv === sv && Array.isArray(x.kpisMesa));
-    if (e) return e.kpisMesa;
+    if (e) return e.kpisMesa.map(kpiNombreActual);
   }
   return getKpisForMesa(sv);
 }
@@ -2427,14 +2482,20 @@ function getKpiD1(vend, kpiNombre) {
   const foto = getFotoD1();
   if (!foto) return base;
   const e = (foto.datos || []).find(x => x.pv === vend.pv);
-  if (!e || !e.plan || typeof e.plan[kpiNombre] !== 'number') return base;
-  const tieneReal = e.real && typeof e.real[kpiNombre] === 'number';
+  if (!e || !e.plan || typeof _valorFoto(e.plan, kpiNombre) !== 'number') return base;
+  const realFoto = _valorFoto(e.real, kpiNombre);
+  const tieneReal = typeof realFoto === 'number';
   // Medias/tendencia congeladas ese día (fotos guardadas antes de este cambio no las tienen: en ese
   // caso se cae al AD actual, como antes, en vez de romper la pantalla).
-  const m = (e.medias && e.medias[kpiNombre]) || null;
+  const m = (e.medias && (e.medias[kpiNombre] || e.medias[KPI_NOMBRE_VIEJO[kpiNombre]] || e.medias[KPI_NOMBRE_NUEVO[kpiNombre]])) || null;
+  // El PLAN que se muestra es el planificado el día anterior (foto de ayer). Recién cuando el Jefe de Ventas
+  // aprieta "Confirmar y Guardar Foto AD(D-1)" (foto de HOY) pasa a mostrarse el plan de hoy; real y medias siguen siendo los de ayer.
+  const fotoHoy = getFotoPlanHoy();
+  const eHoy = fotoHoy ? (fotoHoy.datos || []).find(x => x.pv === vend.pv) : null;
+  const planHoy = eHoy ? _valorFoto(eHoy.plan, kpiNombre) : undefined;
   return Object.assign({}, base, {
-    plan: e.plan[kpiNombre],
-    realFoto: tieneReal ? e.real[kpiNombre] : undefined,
+    plan: typeof planHoy === 'number' ? planHoy : _valorFoto(e.plan, kpiNombre),
+    realFoto: tieneReal ? realFoto : undefined,
     // Ese día no se llegó a cargar VESPER/AD(V): no hay un Real confiable de ESE día para mostrar
     // (mostrar el real "de hoy" mezclaría el plan de ayer con la venta de hoy)
     _fotoSinReal: !tieneReal,
@@ -2469,7 +2530,7 @@ function bannerFotoD1() {
     return '<div class="px-3 py-2 small bg-warning-subtle text-dark border-bottom"><i class="bi bi-exclamation-triangle-fill me-1"></i>No hay foto de un día anterior: se muestra el plan actual y el último real cargado.</div>';
   }
   const [y, m, d] = foto.fecha.split('-');
-  return '<div class="px-3 py-2 small bg-success-subtle text-success border-bottom"><i class="bi bi-camera-fill me-1"></i>Plan congelado del ' + d + '/' + m + ' (foto del JDV) vs. real de ese día (VESPER / AD-V).</div>';
+  return '<div class="px-3 py-2 small bg-success-subtle text-success border-bottom"><i class="bi bi-camera-fill me-1"></i>Plan congelado del ' + d + '/' + m + (getFotoPlanHoy() ? ' — el plan que se ve es el de HOY, ya confirmado por el JDV' : ' (foto del JDV)') + ' vs. real de ese día (VESPER / AD-V).</div>';
 }
 
 function bannerSinDatoD1(huboSinDato) {
@@ -4121,7 +4182,7 @@ function cambiarVesperKpiNombre(idx, campo, nombre) {
   DATOS_VESPERTINA[idx][campo] = nombre;
   const sv = DATOS_VESPERTINA[idx].sv;
   if (!DATA_COMPLETA.mesas_kpis) DATA_COMPLETA.mesas_kpis = {};
-  if (!DATA_COMPLETA.mesas_kpis[sv]) DATA_COMPLETA.mesas_kpis[sv] = ["COB MICHELOB", "COB PURE GOLD"];
+  if (!DATA_COMPLETA.mesas_kpis[sv]) DATA_COMPLETA.mesas_kpis[sv] = ["CCC MICHELOB", "CCC PURE GOLD"];
   if (campo === 'kpi1_name') DATA_COMPLETA.mesas_kpis[sv][0] = nombre;
   if (campo === 'kpi2_name') DATA_COMPLETA.mesas_kpis[sv][1] = nombre;
   guardarLocal();
@@ -4900,6 +4961,7 @@ async function confirmarPlanificacionJefe() {
 
   guardarLocal();
   document.getElementById('bannerFotoCongelada').classList.remove('d-none');
+  try { renderTodoLoVisible(); } catch (e) {} // el Cierre D-1 pasa a mostrar el plan de hoy
   try {
     await refFotoD1(hoy).set(foto);
     await actualizarRealYHistorialHoy(); // por si VESPER/AD(V) ya estaban cargados hoy
