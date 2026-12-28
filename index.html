@@ -2028,6 +2028,7 @@ function normalizarFilasVenta(filas) {
     const clienteCod = row[4];
     if (!pv || !clienteCod) continue;
     const marcaTexto = norm(row[20]); // U: Descripción de Marca
+    if (marcaTexto === 'NO APLICABLE') continue; // envases (botellas, barriles, pallets, CO2): no suman volumen ni cobertura
     const infoMarca = infoDeMarca(marcaTexto);
     out.push({
       pv,
@@ -4751,6 +4752,7 @@ function actualizarDesdeFilasVesperMaster(filas) {
     const calibre = parseInt(row[22]) || 0;     // W: Calibre (566 = LATONES)
     // SEG_CZA / SEG_TOP / SEG_BC ya NO se leen del Excel (columnas 48/49/50): se calculan en vivo
     // a partir de la tabla "Segmentación de Marcas" de la pestaña Ajustes (infoDeMarca).
+    if (normMarca(row[20]) === 'NO APLICABLE') continue; // envases: no suman volumen
     const infoMarcaFila = infoDeMarca(normMarca(row[20])); // U: Descripción de Marca
     const segCza = infoMarcaFila ? norm(infoMarcaFila.segmento) : '';
     const segTop = (infoMarcaFila && infoMarcaFila.esTop) ? 'TOP' : '';
@@ -5536,6 +5538,7 @@ function adArmarFilas(datos, meta) {
   const f14 = adSumarDias(d2, sab ? -12 : -13), f7 = adSumarDias(d2, sab ? -5 : -6), fPrev = adSumarDias(d2, sab ? 2 : 1);
   const acc = {};
   (datos.filas || []).forEach(([f, pv, mc, cal, un, hl]) => {
+    if (String((datos.marcas || {})[String(mc)] || '').trim().toUpperCase() === 'NO APLICABLE') return; // envases: no suman volumen
     const segs = adSegmentosDe((datos.marcas || {})[String(mc)] || '', cal, un);
     segs.forEach(seg => {
       acc[pv] = acc[pv] || {};
